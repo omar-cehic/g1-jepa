@@ -65,7 +65,7 @@ def plot_label(ax, t, name, entry, key, floor, scale=1.0):
     color, display = LABEL_COLORS[name], DISPLAY_NAMES[name]
     values = seed_values(entry, key) * scale
     if entry["model"] == "train_mean":
-        ax.plot(t, values[0], color=color, linestyle="--", linewidth=1.5, label=display)
+        ax.plot(t, values[0], color=color, linestyle="--", linewidth=1.5, label="training average")
         return
     ax.fill_between(t, values.min(axis=0), values.max(axis=0), color=color, alpha=0.2, linewidth=0)
     ax.plot(t, values.mean(axis=0), color=color, linewidth=1.5, label=display)
@@ -130,8 +130,8 @@ def fig_a1(t, labels, direct_floor, subset, out_dir):
     ax = axes[len(groups)]
     for name, entry in labels.items():
         plot_label(ax, t, name, entry, "diverged_frac", floor=False, scale=100.0)
-    ax.set_title("Divergence rate")
-    ax.set_ylabel("rollouts diverged [%]")
+    ax.set_title("left training range (%)")
+    ax.set_ylabel("left training range (%)")
     ax.grid(True, which="major", alpha=0.3)
     for ax in axes[6:]:
         ax.set_xlabel("time after start state [s]")
