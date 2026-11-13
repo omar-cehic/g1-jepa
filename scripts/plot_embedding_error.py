@@ -21,7 +21,7 @@ the j = 1 sanity check against sqrt(final tuning_pred_loss) of log.csv; the medi
 
 Plot: one panel per label, x = j * dt (dt from plot_rollouts.time_step), log y, lines = mean over seeds,
 bands = seed min to max. Style as fig2 of plot_report_figures.py (font 8, 7 in wide, constrained layout,
-legend outside at the bottom). Colors: all black, contact orange, other blue, reference gray dashed.
+legend outside at the bottom). Colors: all black, contact tab:purple, other tab:brown, reference gray dashed.
 
 Usage: python scripts/plot_embedding_error.py --label jepa_baseline <rollout folder> ... --label jepa_transformer ...
   (rollout folders of scripts/eval_rollouts.py --model jepa; their meta.json gives run_dir and split)
@@ -52,7 +52,7 @@ from score_jepa import load_jepa  # noqa: E402
 H = 100
 REPORT_STEPS = [1, 10, 50, 100]
 SUBSET_WORDS = {"all": "all steps", "contact": "contact steps", "rest": "other steps"}
-SUBSET_COLORS = {"all": "black", "contact": "#eb6834", "rest": "#2a78d6"}
+SUBSET_COLORS = {"all": "black", "contact": "tab:purple", "rest": "tab:brown"}
 REFERENCE_COLOR = "0.45"   # gray, as train_mean / training average in plot_report_figures.py
 REFERENCE_NAME = "reference: starting embedding"
 

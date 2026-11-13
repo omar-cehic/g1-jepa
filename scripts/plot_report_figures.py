@@ -106,16 +106,18 @@ def save(fig, out_dir, name):
 
 def fig2(t, labels, direct_floor, out_dir):
     shown = {name: e for name, e in labels.items() if name not in FIG2_EXCLUDE}
-    fig, axes = plt.subplots(2, 2, figsize=(7, 4.2), sharex=True, layout="constrained")
+    fig, axes = plt.subplots(2, 2, figsize=(7, 2.6), sharex=True, layout="constrained")
     for row, group in enumerate(["joint_vel", "force"]):
         for col, subset in enumerate(["contact", "rest"]):
             ax = axes[row, col]
             group_panel(ax, t, shown, direct_floor, subset, group)
-            ax.set_title(f"{PANEL_TITLES[group]}, {SUBSET_WORDS[subset]}")
+            ax.set_ylabel(f"median error\n[{UNITS[group]}]")  # same words on two lines: the panels are short
+            ax.set_title(f"{PANEL_TITLES[group]}, {SUBSET_WORDS[subset]}", fontsize=8)
     for ax in axes[1]:
         ax.set_xlabel("time after start state [s]")
     handles = legend_handles(axes.flat)
-    fig.legend(handles.values(), handles.keys(), loc="outside lower center", ncol=3, frameon=False)
+    fig.legend(handles.values(), handles.keys(), loc="outside right center", ncol=1, frameon=False,
+               fontsize=7)
     save(fig, out_dir, "fig2_rollouts")
     return list(handles)
 
