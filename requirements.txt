@@ -3,3 +3,5 @@ mujoco==3.2.3
 numpy==2.5.3
 pyyaml==6.0.3
 matplotlib==3.11.2
+nbconvert==7.17.2
+ipykernel==7.4.0
