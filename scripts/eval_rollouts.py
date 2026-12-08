@@ -1,6 +1,7 @@
 """Roll out a model on one split of the dataset and save the per step RMS error curves.
 
-Uses every usable window (H = 100, stride 1) of every run in the split; see src/eval/rollout.py.
+Uses every usable window (H = 100 by default, --horizon; stride 1) of every run in the split; see
+src/eval/rollout.py.
 Also saves and prints robust statistics: the median and 90th percentile over windows of the per
 window group error, and the fraction of windows that have left the train range (train_range).
 
@@ -39,10 +40,15 @@ The truth is the mean force per foot over each transition, from FORCE (scripts/b
 --split (train, tuning or test, default tuning) only picks the runs whose windows are evaluated. Everything that
 is fit or measured on data (train range, train mean, force readout, JEPA probe) always uses the train runs.
 
-Usage: python scripts/eval_rollouts.py --model constant_velocity|train_mean [--split tuning|test]
-       python scripts/eval_rollouts.py --model mlp|transformer|jepa --run_dir results/train/<run folder> [--split tuning|test]
+--horizon H (default 100, at least 100 because the printed tables show j = 100): rollout length in steps. Only
+the windows change with H (usable_starts needs H valid transitions in a row), so a longer H has fewer windows.
+A non default H adds _h<H> to the output folder name.
+
+Usage: python scripts/eval_rollouts.py --model constant_velocity|train_mean [--split tuning|test] [--horizon H]
+       python scripts/eval_rollouts.py --model mlp|transformer|jepa --run_dir results/train/<run folder> [--split tuning|test] [--horizon H]
 Output: results/rollouts/<YYYY-MM-DD_HHMMSS>_<model>_<split>/ with metrics.npz and meta.json
-        (with --run_dir: <YYYY-MM-DD_HHMMSS>_<model>_<run folder name>_<split>/).
+        (with --run_dir: <YYYY-MM-DD_HHMMSS>_<model>_<run folder name>_<split>/; with a non default H,
+        _h<H> before _<split>).
 """
 
 import argparse
@@ -71,7 +77,7 @@ from train_jepa import window_pairs  # noqa: E402
 DATASET = os.path.join("data", "processed", "2026-10-07_182522", "dataset.npz")
 FORCE = os.path.join("data", "processed", "2026-11-04_113348_foot_force", "foot_force.npz")  # built from DATASET
 MODELS = {"constant_velocity": constant_velocity.step}
-H = 100
+H = 100   # default rollout length (--horizon)
 REPORT_STEPS = [1, 10, 50, 100]
 PROBE_SEED = 0
 PROBE_EPOCHS = 20   # fit_mlp_probe's default, as in score_jepa.py
@@ -371,9 +377,13 @@ def main():
     parser.add_argument("--model", required=True, choices=NO_RUN_DIR + ["mlp", "transformer", "jepa"])
     parser.add_argument("--run_dir", help="results/train/<run folder>, required with --model mlp, transformer, jepa")
     parser.add_argument("--split", default="tuning", choices=["train", "tuning", "test"])
+    parser.add_argument("--horizon", type=int, default=H, help=f"rollout length in steps (default {H})")
     args = parser.parse_args()
     if args.model not in NO_RUN_DIR and args.run_dir is None:
         parser.error(f"--run_dir is required with --model {args.model}")
+    if args.horizon < max(REPORT_STEPS):
+        parser.error(f"--horizon must be at least {max(REPORT_STEPS)} (the printed tables show j = {REPORT_STEPS})")
+    horizon = args.horizon
 
     data = dict(np.load(os.path.join(REPO_ROOT, DATASET)))
     bounds = train_range(data)
@@ -383,15 +393,15 @@ def main():
     if args.model in MODELS:
         step = MODELS[args.model]
         name = args.model
-        metrics = evaluate(step, data, args.split, H, bounds=bounds)
+        metrics = evaluate(step, data, args.split, horizon, bounds=bounds)
     elif args.model == "train_mean":
         name = args.model
-        state_predict, _ = train_mean_predict(data)
+        state_predict, _ = train_mean_predict(data, horizon)
         force_mean, _ = force_train_mean(data, force)
 
         def predict(run, starts):
-            return state_predict(run, starts), np.tile(force_mean, (len(starts), H, 1))
-        metrics = evaluate(None, data, args.split, H, bounds=bounds, predict=predict, force=force)
+            return state_predict(run, starts), np.tile(force_mean, (len(starts), horizon, 1))
+        metrics = evaluate(None, data, args.split, horizon, bounds=bounds, predict=predict, force=force)
     else:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         print(f"device: {device}")
@@ -399,20 +409,20 @@ def main():
         name = f"{args.model}_{os.path.basename(os.path.normpath(args.run_dir))}"
         if args.model in ["mlp", "transformer"]:
             if args.model == "mlp":
-                state_predict = mlp_predict(load_mlp_step(run_dir, data, device), data)
+                state_predict = mlp_predict(load_mlp_step(run_dir, data, device), data, horizon)
             else:
-                state_predict, model = load_transformer_predict(run_dir, data, device)
+                state_predict, model = load_transformer_predict(run_dir, data, device, horizon)
                 history = model.history
-            predict, floor_force = add_state_force(state_predict, data, force, device)
-            metrics = evaluate(None, data, args.split, H, bounds=bounds, predict=predict, force=force)
-            floor = evaluate_force(floor_force, data, force, args.split, H)
+            predict, floor_force = add_state_force(state_predict, data, force, device, horizon)
+            metrics = evaluate(None, data, args.split, horizon, bounds=bounds, predict=predict, force=force)
+            floor = evaluate_force(floor_force, data, force, args.split, horizon)
         else:
-            predict, floor_predict, floor_force, model = load_jepa_predicts(run_dir, data, force, device)
+            predict, floor_predict, floor_force, model = load_jepa_predicts(run_dir, data, force, device, horizon)
             history, predictor = model.history, model.predictor_type
-            metrics = evaluate(None, data, args.split, H, bounds=bounds, predict=predict, force=force)
-            floor = evaluate(None, data, args.split, H, bounds=bounds, predict=floor_predict)
-            floor.update(evaluate_force(floor_force, data, force, args.split, H))
-    print(f"model {args.model}, split {args.split}, H = {H}, RMS error in raw units")
+            metrics = evaluate(None, data, args.split, horizon, bounds=bounds, predict=predict, force=force)
+            floor = evaluate(None, data, args.split, horizon, bounds=bounds, predict=floor_predict)
+            floor.update(evaluate_force(floor_force, data, force, args.split, horizon))
+    print(f"model {args.model}, split {args.split}, H = {horizon}, RMS error in raw units")
     report(metrics)
     report_robust(metrics)
     if force is not None:
@@ -425,8 +435,9 @@ def main():
         report_force(floor, "foot force readout floor (the same readout on the true x of row k+j-1)")
         metrics = {**metrics, **{"floor_" + key: value for key, value in floor.items()}}
 
+    suffix = "" if horizon == H else f"_h{horizon}"   # default H: folder name as before
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    out_dir = os.path.join(REPO_ROOT, "results", "rollouts", f"{stamp}_{name}_{args.split}")
+    out_dir = os.path.join(REPO_ROOT, "results", "rollouts", f"{stamp}_{name}{suffix}_{args.split}")
     os.makedirs(out_dir)  # raises if the folder already exists: never overwrite
     np.savez(os.path.join(out_dir, "metrics.npz"), **metrics)
     commit, dirty = git_commit()
@@ -438,7 +449,7 @@ def main():
         "model": args.model,
         "history": history,
         "split": args.split,
-        "H": H,
+        "H": horizon,
         "n_windows": int(metrics["n_windows"]),
         "state_names": STATE_NAMES,  # columns of rms_<subset>
     }
