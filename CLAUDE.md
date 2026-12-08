@@ -68,3 +68,5 @@ I am a CS junior and I need to understand every line of this code, because I wil
 - Probe test (synthetic data plus real data, about 70 s with GPU): `python tests/test_probe.py`
 - Split handling test (test split selection without running a model; aggregate and plot refuse mixed splits; about 10 s): `python tests/test_split_handling.py`
 - Readout controls (untrained JEPA encoder probed, and MLP world model one step error, both in normalized state units): `python scripts/readout_controls.py` (writes results/<timestamp>_readout_controls/; about 1.2 min on the RTX 3060)
+- 4 s rollouts (H = 200, tuning then test, 21 runs + train_mean per split, then the summary; about 40 min on the RTX 3060): `bash scripts/run_horizon4s.sh 2>&1 | tee ~/run_horizon4s.log` (eval_rollouts.py takes `--horizon H`, default 100)
+- 4 s summary (tables at j = 100, 150, 200 with * above the training average, JEPA verdicts against MLP lr 0.003, joint velocity and force figure): `python scripts/horizon4s_summary.py --label <label> <h200 folders> ... --label train_mean <folders>` (writes results/figures/<timestamp>_horizon4s/)
