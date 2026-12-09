@@ -59,10 +59,3 @@ So fine detail in joint and angular velocity is lost, not just hard to read. Nea
 - Environment: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
 - Check the walking policy: `cd ../unitree_rl_gym && PYTHONPATH=$PWD python deploy/deploy_mujoco/deploy_mujoco.py g1.yaml`
 
-## Reproducing the results
-
-Run these from the repo root with the environment from Setup activated.
-
-- Rollouts up to 4 s and their summary (about 40 minutes on an RTX 3060): `bash scripts/run_horizon4s.sh`
-- Encoder Jacobian analysis: `python scripts/encoder_jacobian.py`
-- data/ and results/ are not in git. The dataset is built with scripts/collect_data.py, scripts/build_dataset.py and scripts/build_force.py.
