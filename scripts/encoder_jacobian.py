@@ -58,13 +58,16 @@ numbers.txt, per model type (mean over states for each seed, then mean [min, max
   unit activity per hidden layer; the neighbor ratios per group (seed mean [min, max] of the per seed ratio).
 
 Plots (median over states of sigma_k / sigma_1 for each seed; line = mean over seeds, band = seed min to max,
-log y, dashed line at THRESHOLD): relative_singular_values (all states) and relative_singular_values_contact
-(two panels: contact steps, other steps).
+log y, dashed black line at THRESHOLD; MLP JEPA lr 0.0003 is a dashed violet line): relative_singular_values
+(all states, legend below the plot) and relative_singular_values_contact (two panels: contact steps, other steps).
 
 Usage: python scripts/encoder_jacobian.py [--seed S]
+       python scripts/encoder_jacobian.py --replot results/figures/<folder>_encoder_jacobian
 Output: results/figures/<YYYY-MM-DD_HHMMSS>_encoder_jacobian/ with the two plots (pdf and png), numbers.txt,
         jacobian.npz (singular values, relative values, weak direction shares, ignored fractions, unit activity,
         neighbor ratios, contact labels, state rows) and meta.json.
+        With --replot: only the two plots, redrawn from <folder>/jacobian.npz (no model is loaded), and a
+        meta.json naming the source folder, in results/figures/<YYYY-MM-DD_HHMMSS>_encoder_jacobian_replot/.
 """
 
 import argparse
@@ -129,6 +132,11 @@ RUNS = {
 LRS = {"jepa_baseline": 0.001, "jepa_baseline_lr0.0003": 0.0003, "jepa_transformer": 0.001}
 NAMES = {**{label: DISPLAY_NAMES[label] for label in RUNS}, "untrained": "untrained encoder"}
 COLORS = {**{label: LABEL_COLORS[label] for label in RUNS}, "untrained": "0.45"}
+# Plots only: lr 0.0003 gets its own color and a dashed line here, because its usual green (LABEL_COLORS) is
+# too close to the MLP JEPA aqua. Violet is slot 7 of the dataviz palette, not used by any other model.
+COLORS["jepa_baseline_lr0.0003"] = "#6a4ce2"
+LINESTYLES = {"jepa_baseline_lr0.0003": "--"}
+LEGEND_NAMES = {**NAMES, "jepa_baseline_lr0.0003": "MLP JEPA, lr 0.0003"}
 SUBSET_WORDS = {"all": "all steps", "contact": "contact steps", "other": "other steps"}
 
 plt.rcParams["font.size"] = 8
@@ -275,10 +283,69 @@ def neighbor_ratios(z, s_all, run, query, random_median, device):
     return np.median(group_rms(s_all[query], s_all[nearest]), axis=0) / random_median
 
 
+def plot_relative(rel, contact, out_dir):
+    """The two relative singular value plots. rel: model name -> (seeds, N, 34) sigma_k / sigma_1;
+    contact: (N,) bool."""
+    in_subset = {"all": np.ones_like(contact), "contact": contact, "other": ~contact}
+    k = np.arange(1, STATE_DIM + 1)
+
+    def panel(ax, subset):
+        for name, r in rel.items():
+            med = np.median(r[:, in_subset[subset]], axis=1)        # (seeds, 34)
+            ax.fill_between(k, med.min(axis=0), med.max(axis=0), color=COLORS[name], alpha=0.2, linewidth=0)
+            ax.plot(k, med.mean(axis=0), color=COLORS[name], linewidth=1.5,
+                    linestyle=LINESTYLES.get(name, "-"), label=f"{LEGEND_NAMES[name]} ({len(med)} seeds)")
+        ax.axhline(THRESHOLD, color="black", linestyle="--", linewidth=1, label=f"{THRESHOLD:g}")
+        ax.set_yscale("log")
+        ax.set_xlabel("k (singular value index)")
+        ax.set_xlim(1, STATE_DIM)
+        ax.grid(True, which="major", alpha=0.3)
+
+    fig, ax = plt.subplots(figsize=(3.5, 3.8), layout="constrained")
+    panel(ax, "all")
+    ax.set_ylabel(r"median $\sigma_k / \sigma_1$")
+    fig.legend(loc="outside lower center", frameon=False)  # below the plot: inside, it covers the drops
+    save(fig, out_dir, "relative_singular_values")
+
+    fig, axes = plt.subplots(1, 2, figsize=(7, 2.8), sharey=True, layout="constrained")
+    for ax, subset in zip(axes, ["contact", "other"]):
+        panel(ax, subset)
+        ax.set_title(f"{SUBSET_WORDS[subset]} ({in_subset[subset].sum()} states)")
+    axes[0].set_ylabel(r"median $\sigma_k / \sigma_1$")
+    handles, texts = axes[0].get_legend_handles_labels()
+    fig.legend(handles, texts, loc="outside lower center", ncol=4, frameon=False)
+    save(fig, out_dir, "relative_singular_values_contact")
+
+
+def replot(src_dir):
+    """Redraw the two plots from src_dir/jacobian.npz into a new folder (src_dir is not changed)."""
+    data = np.load(os.path.join(src_dir, "jacobian.npz"))
+    rel = {name: data[f"{name}_rel"] for name in NAMES}
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    out_dir = os.path.join(REPO_ROOT, "results", "figures", f"{stamp}_encoder_jacobian_replot")
+    os.makedirs(out_dir)  # raises if the folder already exists: never overwrite
+    plot_relative(rel, data["contact"], out_dir)
+    commit, dirty = git_commit()
+    meta = {
+        "date": datetime.datetime.now().isoformat(timespec="seconds"),
+        "git_commit": commit,
+        "git_uncommitted_changes": dirty,
+        "command": "python scripts/encoder_jacobian.py " + " ".join(sys.argv[1:]),
+        "source": os.path.relpath(os.path.abspath(src_dir), REPO_ROOT),
+    }
+    with open(os.path.join(out_dir, "meta.json"), "w") as f:
+        json.dump(meta, f, indent=2)
+    print(f"wrote {out_dir}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=0, help="seed of the state sample")
+    parser.add_argument("--replot", help="only redraw the plots from this encoder_jacobian folder's jacobian.npz")
     args = parser.parse_args()
+    if args.replot:
+        replot(args.replot)
+        return
     set_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     data = dict(np.load(os.path.join(REPO_ROOT, DATASET)))
@@ -446,34 +513,7 @@ def main():
     out_dir = os.path.join(REPO_ROOT, "results", "figures", f"{stamp}_encoder_jacobian")
     os.makedirs(out_dir)  # raises if the folder already exists: never overwrite
 
-    k = np.arange(1, STATE_DIM + 1)
-
-    def panel(ax, subset):
-        for name, r in results.items():
-            med = np.median(r["rel"][:, in_subset[subset]], axis=1)        # (seeds, 34)
-            ax.fill_between(k, med.min(axis=0), med.max(axis=0), color=COLORS[name], alpha=0.2, linewidth=0)
-            ax.plot(k, med.mean(axis=0), color=COLORS[name], linewidth=1.5,
-                    label=f"{NAMES[name]} ({len(med)} seeds)")
-        ax.axhline(THRESHOLD, color="black", linestyle="--", linewidth=1, label=f"{THRESHOLD:g}")
-        ax.set_yscale("log")
-        ax.set_xlabel("k (singular value index)")
-        ax.set_xlim(1, STATE_DIM)
-        ax.grid(True, which="major", alpha=0.3)
-
-    fig, ax = plt.subplots(figsize=(3.5, 2.8), layout="constrained")
-    panel(ax, "all")
-    ax.set_ylabel(r"median $\sigma_k / \sigma_1$")
-    ax.legend(frameon=False)
-    save(fig, out_dir, "relative_singular_values")
-
-    fig, axes = plt.subplots(1, 2, figsize=(7, 2.8), sharey=True, layout="constrained")
-    for ax, subset in zip(axes, ["contact", "other"]):
-        panel(ax, subset)
-        ax.set_title(f"{SUBSET_WORDS[subset]} ({in_subset[subset].sum()} states)")
-    axes[0].set_ylabel(r"median $\sigma_k / \sigma_1$")
-    handles, texts = axes[0].get_legend_handles_labels()
-    fig.legend(handles, texts, loc="outside lower center", ncol=4, frameon=False)
-    save(fig, out_dir, "relative_singular_values_contact")
+    plot_relative({name: r["rel"] for name, r in results.items()}, contact, out_dir)
 
     with open(os.path.join(out_dir, "numbers.txt"), "w") as f:
         f.write("\n".join(out) + "\n")
