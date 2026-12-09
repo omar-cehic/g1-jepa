@@ -1,14 +1,14 @@
 # CLAUDE.md
 
 ## What this repo is
-Course project for CSC 383/483 Deep Learning (DePaul). I compare two learned world models of the Unitree G1 humanoid walking in MuJoCo:
+I compare two learned world models of the Unitree G1 humanoid walking in MuJoCo:
 - an MLP that predicts the change in state from (state, action)
 - a JEPA (following LeWorldModel): MLP encoder, MLP predictor that also takes the action, loss = embedding prediction error + lambda * SIGReg, trained end to end with no EMA target encoder; stop gradient on the target is an option (--stop_grad), off by default
 
-The question is which model predicts better around foot contact, over 10, 50, and 100 step rollouts. Final report due November 12, 2026.
+The question is which model predicts better around foot contact, over 10, 50, and 100 step rollouts.
 
 ## About me
-I am a CS junior and I need to understand every line of this code, because I will explain it to my professor, who is an expert in contact simulation. When you write or change code:
+I am a CS junior and I need to understand every line of this code, because I will explain it to an expert in contact simulation. When you write or change code:
 - Explain what you did and why in plain language at the end, briefly.
 - Prefer simple, readable code over clever code.
 - Tell me when you are unsure about something (an API, a physics detail, a paper's method) instead of guessing.

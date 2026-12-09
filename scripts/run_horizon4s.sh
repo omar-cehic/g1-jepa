@@ -10,8 +10,9 @@
 
 set -euo pipefail
 
-cd ~/dl_project/g1-jepa
-source .venv/bin/activate
+# Move to the repo root (the folder above scripts/), wherever the repo is. The Python environment from the
+# README's Setup must already be active.
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 HORIZON=200
 
