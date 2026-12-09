@@ -8,7 +8,7 @@ I compare two learned world models of the Unitree G1 humanoid walking in MuJoCo:
 The question is which model predicts better around foot contact, over 10, 50, and 100 step rollouts.
 
 ## About me
-I am a CS junior and I need to understand every line of this code, because I will explain it to an expert in contact simulation. When you write or change code:
+I need to understand every line of this code, because I will explain it to an expert in contact simulation. When you write or change code:
 - Explain what you did and why in plain language at the end, briefly.
 - Prefer simple, readable code over clever code.
 - Tell me when you are unsure about something (an API, a physics detail, a paper's method) instead of guessing.
